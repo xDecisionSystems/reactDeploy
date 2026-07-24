@@ -62,6 +62,25 @@ sudo update-reactdeploy --check
 sudo update-reactdeploy --commit <full-commit-sha>
 ```
 
+## Clean redeploy
+
+If the installed runtime or operating-system packages need to be rebuilt, run:
+
+```bash
+sudo redeploy-reactdeploy
+```
+
+After requiring a typed confirmation, the command creates recovery backups and then removes and reinstalls the platform releases, Python environment, management frontend, Nginx configuration, systemd units, Git mirror, and temporary build workspaces. It also reinstalls the PostgreSQL, Nginx, cloudflared, Git, Python, and Node.js packages before building a clean release from GitHub.
+
+The PostgreSQL database, user accounts, hosted preview artifacts, `/etc/reactdeploy` configuration, and Cloudflare Tunnel token are preserved. The application and previews are temporarily unavailable during the operation. Recovery backups are retained under `/var/lib/reactdeploy/backups/redeploy/`.
+
+For unattended recovery or an exact release:
+
+```bash
+sudo redeploy-reactdeploy --yes
+sudo redeploy-reactdeploy --commit <full-commit-sha>
+```
+
 ## Local development
 
 Requirements: Python 3.11+, Node.js 20.19+, npm, and Git.
@@ -91,7 +110,7 @@ SQLite is used by the example development configuration. The Proxmox installer c
 .venv/bin/pytest backend/tests
 npm --prefix frontend run lint
 npm --prefix frontend run build
-bash -n scripts/setup-proxmox-lxc.sh scripts/update-reactdeploy.sh
+bash -n scripts/setup-proxmox-lxc.sh scripts/update-reactdeploy.sh scripts/redeploy-reactdeploy.sh
 ```
 
 ## Repository layout
@@ -101,7 +120,7 @@ backend/                 FastAPI API, worker, models, and migrations
 frontend/                React/TypeScript management console
 deploy/nginx/            Local reverse-proxy configuration
 deploy/systemd/          Hardened API, worker, and tunnel services
-scripts/                 Proxmox installer and GitHub updater
+scripts/                 Proxmox installer, updater, and clean redeployer
 APP_PLAN.md              Product and implementation plan
 ```
 

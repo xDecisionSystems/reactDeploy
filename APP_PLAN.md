@@ -365,16 +365,17 @@ Secrets should be encrypted at rest using a key stored outside the database. Nev
 
 ## 11. Proxmox LXC deployment plan
 
-The repository must contain two root-run operational scripts:
+The repository must contain three root-run operational scripts:
 
 ```text
 scripts/setup-proxmox-lxc.sh
 scripts/update-reactdeploy.sh
+scripts/redeploy-reactdeploy.sh
 ```
 
-`setup-proxmox-lxc.sh` runs on the Proxmox host and creates a new LXC. `update-reactdeploy.sh` is installed inside the LXC at `/usr/local/sbin/update-reactdeploy` and deploys application updates from GitHub.
+`setup-proxmox-lxc.sh` runs on the Proxmox host and creates a new LXC. `update-reactdeploy.sh` is installed inside the LXC at `/usr/local/sbin/update-reactdeploy` and deploys application updates from GitHub. `redeploy-reactdeploy.sh` is installed as `/usr/local/sbin/redeploy-reactdeploy` and rebuilds the installed platform and its supporting services from scratch inside the existing LXC.
 
-Neither script should contain environment-specific secrets, a hard-coded GitHub repository URL, or a hard-coded password. Shell scripts should use strict error handling, validate every value, quote variables, log high-level actions without logging secrets, and stop immediately when a required step fails.
+None of these scripts should contain environment-specific secrets, a hard-coded GitHub repository URL, or a hard-coded password. Shell scripts should use strict error handling, validate every value, quote variables, log high-level actions without logging secrets, and stop immediately when a required step fails.
 
 ### Container
 
@@ -542,6 +543,22 @@ sudo update-reactdeploy --commit <full-git-commit>
 
 For stronger supply-chain control, a later enhancement can require signed commits or deploy only signed GitHub release tags. The initial implementation should at minimum use immutable commit IDs in logs and releases, never execute repository code as root, and use read-only GitHub credentials when the repository is private.
 
+### Clean in-LXC redeploy script
+
+`redeploy-reactdeploy` is the recovery path for a damaged or inconsistent platform installation. It must clearly warn about downtime, require an explicit typed confirmation unless `--yes` is supplied, and acquire the same exclusive lock as the normal updater.
+
+Before removing anything, it stops new build activity, cancels non-terminal jobs, and creates timestamped recovery backups of PostgreSQL, `/etc/reactdeploy`, and the current platform release. It then removes all platform release directories and Python environments, the local Git mirror, ReactDeploy Nginx configuration, ReactDeploy systemd units, the management frontend/backend installation, uploads in progress, and temporary build workspaces. It reinstalls the required PostgreSQL, Nginx, cloudflared, Git, Python, and Node.js packages and builds a clean release from the configured GitHub branch (`main` by default).
+
+The normal redeploy deliberately preserves the PostgreSQL database, user accounts, current hosted project artifacts, configuration, update settings, and Cloudflare Tunnel token. It is not a factory reset. After reinstalling the application, Nginx, and systemd units, it must verify the local API, local frontend, tunnel service, and public URL before reporting success. Recovery backups are retained separately from normal platform-update backups.
+
+Supported usage:
+
+```text
+sudo redeploy-reactdeploy
+sudo redeploy-reactdeploy --yes
+sudo redeploy-reactdeploy --commit <full-git-commit>
+```
+
 ## 12. Security checklist
 
 - Use an unprivileged LXC and non-root service users.
@@ -596,6 +613,7 @@ For stronger supply-chain control, a later enhancement can require signed commit
 - Implement and test `setup-proxmox-lxc.sh` against a disposable Proxmox LXC.
 - Provision Cloudflare Tunnel and DNS from the installer and verify edge HTTPS.
 - Implement and test `update-reactdeploy.sh`, including no-op, failed-build, failed-health-check, and recovery paths.
+- Implement and test `redeploy-reactdeploy.sh`, including backup creation, clean service/runtime replacement, and post-redeploy health checks.
 
 ### Phase 2: deployment pipeline
 
@@ -657,6 +675,7 @@ For stronger supply-chain control, a later enhancement can require signed commit
 - `update-reactdeploy --check` reports whether the configured GitHub branch has a newer commit without changing the deployment.
 - Running `update-reactdeploy` stages and validates the latest GitHub commit before switching the live application.
 - A failed platform update leaves or restores a healthy prior application release and reports any database recovery action required.
+- Running `redeploy-reactdeploy` creates recovery backups, removes and reinstalls the full platform runtime and supporting service configuration, preserves hosted sites and accounts, and verifies the rebuilt public deployment.
 
 ## 16. Confirmed decisions and remaining infrastructure questions
 

@@ -44,8 +44,10 @@ done
 command -v git >/dev/null || die "git is not installed"
 command -v flock >/dev/null || die "flock is not installed"
 
-exec 9>"${LOCK_FILE}"
-flock -n 9 || die "Another ReactDeploy update is already running"
+if [[ "${REACTDEPLOY_SKIP_LOCK:-0}" != "1" ]]; then
+  exec 9>"${LOCK_FILE}"
+  flock -n 9 || die "Another ReactDeploy update or redeploy is already running"
+fi
 
 REPOSITORY="${DEFAULT_REPOSITORY}"
 BRANCH="${DEFAULT_BRANCH}"
@@ -189,6 +191,13 @@ if systemctl cat reactdeploy-api.service >/dev/null 2>&1; then
     rollback_application
     die "Local health check failed; application release restored. Database backup: ${backup_file}"
   fi
+fi
+
+install -m 0750 -o root -g root \
+  "${CURRENT_LINK}/scripts/update-reactdeploy.sh" /usr/local/sbin/update-reactdeploy
+if [[ -f "${CURRENT_LINK}/scripts/redeploy-reactdeploy.sh" ]]; then
+  install -m 0750 -o root -g root \
+    "${CURRENT_LINK}/scripts/redeploy-reactdeploy.sh" /usr/local/sbin/redeploy-reactdeploy
 fi
 
 log "Pruning old platform releases"

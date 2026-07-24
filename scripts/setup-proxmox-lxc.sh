@@ -316,6 +316,7 @@ chmod 0755 "${TEMP_DIR}/update-reactdeploy"
 pct push "${VMID}" "${TEMP_DIR}/update-reactdeploy" /usr/local/sbin/update-reactdeploy \
   --perms 0750 --user 0 --group 0
 pct exec "${VMID}" -- /usr/local/sbin/update-reactdeploy
+pct exec "${VMID}" -- test -x /usr/local/sbin/redeploy-reactdeploy
 
 STAGE="installing system services"
 log "Installing systemd and Nginx configuration"
@@ -402,6 +403,7 @@ printf '  URL: %s\n' "${PUBLIC_URL}"
 printf '  Administrator: %s\n' "${ADMIN_USERNAME}"
 printf '  LXC: %s (%s, %s)\n' "${VMID}" "${LXC_HOSTNAME}" "${LXC_IP:-address pending}"
 printf '  Update: pct exec %s -- /usr/local/sbin/update-reactdeploy\n' "${VMID}"
+printf '  Clean redeploy: pct exec %s -- /usr/local/sbin/redeploy-reactdeploy\n' "${VMID}"
 printf '  Services: pct exec %s -- systemctl status reactdeploy-api reactdeploy-worker cloudflared-reactdeploy\n' "${VMID}"
 printf '  Configuration: /etc/reactdeploy inside the LXC\n'
 printf '  Persistent data: /var/lib/reactdeploy inside the LXC\n'
