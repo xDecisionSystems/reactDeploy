@@ -1,0 +1,25 @@
+[Unit]
+Description=Cloudflare Tunnel for ReactDeploy
+After=network-online.target nginx.service
+Wants=network-online.target
+Requires=nginx.service
+
+[Service]
+Type=simple
+User=cloudflared
+Group=cloudflared
+LoadCredential=tunnel-token:/etc/reactdeploy/secrets/cloudflare-tunnel-token
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate run --token-file %d/tunnel-token
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+[Install]
+WantedBy=multi-user.target

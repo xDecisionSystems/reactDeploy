@@ -1,7 +1,110 @@
-# reactDeploy
+# ReactDeploy
 
-Run the installer as `root` on the Proxmox host:
+ReactDeploy is a self-hosted control panel for building and sharing React preview sites. It accepts source folders, prebuilt static folders, ZIP archives, and Git repositories. Management requires a secure login; active previews are public at `https://your-host/<project-name>/`.
+
+## Install on Proxmox
+
+Run this single command as `root` on the target Proxmox node:
 
 ```bash
 (installer="$(mktemp)" && trap 'rm -f "$installer"' EXIT && curl -fsSL https://raw.githubusercontent.com/xDecisionSystems/reactDeploy/main/scripts/setup-proxmox-lxc.sh -o "$installer" && bash "$installer")
 ```
+
+The interactive installer:
+
+- Creates an unprivileged Debian 13 LXC
+- Asks about Proxmox storage, CPU, memory, networking, firewall, startup, and backups
+- Installs PostgreSQL, Nginx, Python, Node.js, and the ReactDeploy services
+- Clones this repository and deploys the `main` branch by default
+- Prompts securely for the first administrator password
+- Creates a Cloudflare Tunnel and proxied DNS record
+- Verifies the application locally and through its public HTTPS URL
+
+### Cloudflare requirements
+
+The domain must already use Cloudflare authoritative DNS. Create a narrowly scoped API token for the installer with:
+
+- Account-level Cloudflare Tunnel/Connector write access
+- Zone-level DNS write access for the selected zone
+
+The installer asks for the Cloudflare account ID, zone ID, API token, tunnel name, and complete HTTPS deployment URL. The broad API token is discarded after setup; only the tunnel-specific run token remains in a protected systemd credential.
+
+## Features
+
+- Argon2id administrator login, server-side sessions, and CSRF protection
+- Public path-based React previews with SPA routing
+- Source-folder, prebuilt-folder, and ZIP uploads
+- Vite builds with automatic project base paths
+- Compatibility path for Create React App builds
+- Git repository projects with manual **Update from Git**
+- Optional signed GitHub webhook builds, disabled by default
+- Queued background builds with logs and time limits
+- Per-project disk quotas and global upload limits
+- Atomic artifact replacement that preserves the current site after a failed build
+- Pause/start controls with a public maintenance page
+- Typed confirmation before permanent deletion
+- Database migrations, audit events, and a staged platform updater
+
+## Updating ReactDeploy
+
+Inside the LXC, run:
+
+```bash
+sudo update-reactdeploy
+```
+
+The updater fetches the newest `main` commit by default, builds it in a new release directory, backs up PostgreSQL, runs migrations, switches the live symlink, restarts services, and health-checks the result.
+
+Useful modes:
+
+```bash
+sudo update-reactdeploy --check
+sudo update-reactdeploy --commit <full-commit-sha>
+```
+
+## Local development
+
+Requirements: Python 3.11+, Node.js 20.19+, npm, and Git.
+
+```bash
+cp .env.example .env
+python3 -m venv .venv
+.venv/bin/pip install -e 'backend[dev]'
+npm --prefix frontend ci
+npm --prefix frontend run build
+printf '%s\n' 'a-secure-password-of-at-least-12-characters' | .venv/bin/reactdeploy bootstrap-admin --username admin --password-stdin
+.venv/bin/uvicorn reactdeploy.main:app --app-dir backend --reload
+```
+
+Start the build worker in a second terminal:
+
+```bash
+.venv/bin/reactdeploy-worker
+```
+
+SQLite is used by the example development configuration. The Proxmox installer configures PostgreSQL.
+
+## Validation
+
+```bash
+.venv/bin/ruff check backend
+.venv/bin/pytest backend/tests
+npm --prefix frontend run lint
+npm --prefix frontend run build
+bash -n scripts/setup-proxmox-lxc.sh scripts/update-reactdeploy.sh
+```
+
+## Repository layout
+
+```text
+backend/                 FastAPI API, worker, models, and migrations
+frontend/                React/TypeScript management console
+deploy/nginx/            Local reverse-proxy configuration
+deploy/systemd/          Hardened API, worker, and tunnel services
+scripts/                 Proxmox installer and GitHub updater
+APP_PLAN.md              Product and implementation plan
+```
+
+## Trust model
+
+Only administrator-approved users can submit projects. Source builds execute package installation and build scripts under a restricted non-root worker account, but they are still trusted-code operations. Do not expose deployment access to untrusted users without moving builds into disposable isolated workers.

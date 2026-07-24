@@ -32,7 +32,7 @@ All users with deployment access are trusted. Builds may therefore run under a d
 - Hosting arbitrary backend services supplied by users.
 - Executing builds submitted by untrusted public users.
 - Kubernetes or a multi-node high-availability platform.
-- Custom domains, billing, public user registration, or anonymous access.
+- Custom domains, billing, public user registration, or anonymous management access.
 - Long-term artifact retention and rollback to an earlier build.
 
 ## 4. Core user experience
@@ -131,10 +131,12 @@ Each project page should contain:
    Sites hosted below `/<project-name>/` must build asset and router URLs using that base path. The deployment form should detect common Vite and Create React App setups and explain any required configuration.
 
 8. **Health checks**
-   Verify that the generated `index.html` and referenced assets load before marking a deployment active.
+   Verify that the generated `index.html` and referenced assets load before marking a deployment active. The check must fetch through the real reverse-proxy path prefix, not just confirm files exist on disk: request `/<project-name>/` and confirm a `200` with `text/html` content, parse `index.html` for local `<script>`/`<link>` asset references, and fetch at least one referenced JS and one CSS asset (if present) through the same `/<project-name>/...` prefix to confirm the base path was built correctly. A `404` on any asset fetched through the prefixed path fails the health check even if the file exists under the artifact root, since that is the concrete failure mode of a misconfigured base path (see §8).
 
 9. **Stop and safe deletion**
    A stopped project displays a branded maintenance page. Permanent deletion requires typed confirmation. Enforce file/count/size limits and automatically prune replaced artifacts, old workspaces, and expired logs.
+
+   Size limits apply at two levels: a global per-upload/per-archive limit (rejects an oversized single upload before it is written to disk) and a per-project cumulative disk quota covering the current artifact plus its staging replacement. A configurable default quota (for example 500 MB) applies to every project; an administrator may override it per project. A build that would exceed the project's quota fails validation before staging is promoted, leaving the existing active artifact untouched. Global disk-space alerts (§13) remain in place as a second layer against many trusted-but-careless projects collectively exhausting storage, since per-project quotas alone do not bound total usage across all projects.
 
 10. **Backup and restore**
    Back up the database, configuration, secrets, and deployed artifacts. Document and test restoration.
@@ -231,7 +233,7 @@ Temporary uploads and workspaces should be removed after a configurable retentio
    - Restricted or disabled outbound network after dependency installation
 8. Validate the configured or uploaded static output and inspect the generated assets.
 9. Copy the result into a temporary staging directory.
-10. Health-check the staged result.
+10. Health-check the staged result by serving it through a path-prefixed route and fetching `index.html` plus at least one referenced JS/CSS asset through that prefix, per the health-check contract in §5.8.
 11. Atomically replace the current artifact while keeping it available until the switch succeeds.
 12. Mark the job successful and remove the replaced artifact. If any prior step fails, preserve the current artifact.
 
@@ -325,6 +327,7 @@ Large uploads should use streaming multipart handling rather than loading the co
 - Build configuration
 - Source type: uploaded source, uploaded prebuilt output, or Git
 - Current artifact and current build ID
+- Disk quota, defaulting to the global configured value and optionally overridden by an administrator
 - Git repository URL, selected branch, last deployed commit, and webhook-enabled flag when applicable
 - Reference to encrypted Git credentials and webhook secret when applicable
 - Owner/creator
@@ -547,7 +550,7 @@ For stronger supply-chain control, a later enhancement can require signed commit
 - Add CSRF protection when using cookie sessions.
 - Use secure, HTTP-only, same-site cookies and rate-limit login attempts.
 - Hash passwords with Argon2id and require a reasonable minimum password length.
-- Enforce upload size, file count, extracted size, build time, and process limits.
+- Enforce upload size, file count, extracted size, build time, and process limits, plus a per-project cumulative disk quota (see §5.9).
 - Prevent Zip Slip, path traversal, unsafe symlinks, and archive decompression bombs.
 - Never expose build workspaces, source files, `.env` files, or logs through static routes.
 - Redact credentials and tokens from logs.
