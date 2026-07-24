@@ -23,7 +23,7 @@ All users with deployment access are trusted. Builds may therefore run under a d
 - Keep project files and metadata persistent across service restarts and application upgrades.
 - Provide a secure, documented deployment on Debian 13 in Proxmox LXC.
 - Provide an interactive setup script that creates and provisions the LXC.
-- Provide a safe update script that deploys the latest configured GitHub branch.
+- Provide a safe update script that deploys the latest GitHub `main` branch by default.
 - Publish the application through a Cloudflare Tunnel with DNS managed by Cloudflare.
 
 ## 3. Non-goals for the first release
@@ -512,7 +512,7 @@ Each custom service should use a non-root account, a restrictive `umask`, and sy
 The script must:
 
 1. Require root and acquire an exclusive `flock` so two updates cannot overlap.
-2. Read the repository URL and tracked branch from `/etc/reactdeploy/update.conf`.
+2. Read the repository URL and optional tracked branch from `/etc/reactdeploy/update.conf`. Use `main` when the branch setting is absent or blank.
 3. Confirm that the configured remote is the expected GitHub repository and contains no embedded credentials.
 4. Fetch the remote branch and determine the exact target commit.
 5. Exit successfully without restarting anything when that commit is already deployed.
@@ -535,7 +535,7 @@ sudo update-reactdeploy --check
 sudo update-reactdeploy --commit <full-git-commit>
 ```
 
-`--check` reports whether a newer commit exists without changing the system. The normal command deploys the latest commit from the configured branch. `--commit` supports a deliberate deployment or recovery using an exact commit that exists on the configured remote.
+`--check` reports whether a newer commit exists without changing the system. The normal command deploys the latest commit from `main` by default, or from the explicitly configured branch when the installer/operator overrides that default. `--commit` supports a deliberate deployment or recovery using an exact commit that exists on the configured remote.
 
 For stronger supply-chain control, a later enhancement can require signed commits or deploy only signed GitHub release tags. The initial implementation should at minimum use immutable commit IDs in logs and releases, never execute repository code as root, and use read-only GitHub credentials when the repository is private.
 
@@ -672,7 +672,7 @@ For stronger supply-chain control, a later enhancement can require signed commit
 - A Proxmox-host setup script creates and provisions the unprivileged Debian 13 LXC.
 - The setup script interactively collects Proxmox node, storage, disk, CPU, memory, swap, bridge, VLAN, firewall, IP/DNS, startup, pool, tag, and backup settings.
 - Setup prompts securely for the first user and creates that user as an administrator.
-- A root-run update script fetches and deploys the latest configured GitHub branch using staged, health-checked releases.
+- A root-run update script fetches and deploys the latest GitHub `main` branch by default using staged, health-checked releases; an explicit configuration can override the branch.
 - Cloudflare manages public DNS and edge TLS, and the application is published through Cloudflare Tunnel.
 - Setup prompts for the Cloudflare account ID, zone ID, scoped API token, tunnel name, and complete public deployment URL.
 - Hosted preview sites are public through Cloudflare Tunnel; management pages and protected APIs still require application login.
@@ -680,7 +680,6 @@ For stronger supply-chain control, a later enhancement can require signed commit
 ### Still to determine during provisioning
 
 1. What is the GitHub repository URL, and is it public or private?
-2. Which branch should the platform update script track?
-3. Which complete Cloudflare-managed deployment URL should be used?
-4. Where will Proxmox backups and application-level backups be stored?
-5. Which Proxmox template storage, root-disk storage, network bridge, and IP settings should be the installer defaults?
+2. Which complete Cloudflare-managed deployment URL should be used?
+3. Where will Proxmox backups and application-level backups be stored?
+4. Which Proxmox template storage, root-disk storage, network bridge, and IP settings should be the installer defaults?
