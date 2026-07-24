@@ -110,7 +110,7 @@ Each project page should contain:
 ### Include in the minimum viable product
 
 1. **Secure authentication**
-   Require sign-in before any management page or API is accessible. Disable public registration, hash passwords with Argon2id, use secure server-side sessions, and begin with administrator-created local accounts. The hosted preview routes can be public on the development network unless preview access control is enabled separately.
+   Require sign-in before any management page or management API is accessible. Disable public registration, hash passwords with Argon2id, use secure server-side sessions, and begin with administrator-created local accounts. Hosted preview routes remain publicly accessible through Cloudflare Tunnel and do not require a ReactDeploy account.
 
 2. **Safe atomic updates**
    Stage and health-check a replacement before switching an atomic `current` symlink. A failed update must leave the active site intact. Delete the replaced artifact after a successful switch; rollback is unavailable because only the current version is retained.
@@ -190,6 +190,8 @@ Backend API ---- PostgreSQL
 - **Service management:** `systemd` units for the API and worker.
 
 The management UI itself should be built once and served as static files. Preview projects should also be served as static artifacts; no `vite`, `react-scripts`, or Node development server should remain running for each site.
+
+Authentication middleware must protect the management interface and API without intercepting public `/<project-name>/` preview routes. Public preview access grants no access to project source, build logs, settings, credentials, or administrative actions.
 
 ### Suggested filesystem layout
 
@@ -449,7 +451,7 @@ The setup script must verify:
 - `cloudflared` is installed from a trusted Cloudflare package source.
 - The tunnel service is healthy and the public HTTPS URL returns the application.
 
-The application origin should listen only on loopback or the LXC's private interface. No public inbound port-forward is required for web traffic. Cloudflare Access protection for the management hostname is a recommended defense in depth, but it does not replace the application's own secure login.
+The application origin should listen only on loopback or the LXC's private interface. No public inbound port-forward is required for web traffic. Hosted preview routes are intentionally public through the tunnel. The management interface and API still require ReactDeploy authentication.
 
 References: [Cloudflare Tunnel API setup](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel-api/), [Cloudflare tunnel tokens](https://developers.cloudflare.com/tunnel/advanced/tunnel-tokens/), and [Cloudflare API token permissions](https://developers.cloudflare.com/fundamentals/api/reference/permissions/).
 
@@ -592,7 +594,8 @@ For stronger supply-chain control, a later enhancement can require signed commit
 
 ## 15. MVP acceptance criteria
 
-- An anonymous user cannot access the management UI or API.
+- An anonymous user cannot access the management UI or protected management API.
+- An anonymous visitor can open an active hosted preview through its public Cloudflare Tunnel URL without signing in.
 - Setup prompts silently for the first user's password, creates that user as an administrator, and does not persist the plaintext password.
 - The initial administrator can securely sign in and sign out.
 - The dashboard lists every project and its accurate state and URL.
@@ -637,6 +640,7 @@ For stronger supply-chain control, a later enhancement can require signed commit
 - A root-run update script fetches and deploys the latest configured GitHub branch using staged, health-checked releases.
 - Cloudflare manages public DNS and edge TLS, and the application is published through Cloudflare Tunnel.
 - Setup prompts for the Cloudflare account ID, zone ID, scoped API token, tunnel name, and complete public deployment URL.
+- Hosted preview sites are public through Cloudflare Tunnel; management pages and protected APIs still require application login.
 
 ### Still to determine during provisioning
 
@@ -644,5 +648,4 @@ For stronger supply-chain control, a later enhancement can require signed commit
 2. Which branch should the platform update script track?
 3. Which complete Cloudflare-managed deployment URL should be used?
 4. Where will Proxmox backups and application-level backups be stored?
-5. Should hosted preview sites be public through the tunnel, protected by Cloudflare Access, or protected by the application? The management UI always requires its own login.
-6. Which Proxmox template storage, root-disk storage, network bridge, and IP settings should be the installer defaults?
+5. Which Proxmox template storage, root-disk storage, network bridge, and IP settings should be the installer defaults?
