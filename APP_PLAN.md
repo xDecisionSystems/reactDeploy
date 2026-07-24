@@ -388,13 +388,22 @@ The setup script must:
 
 1. Confirm that it is running as root on a Proxmox host and that required commands such as `pct` and `pvesh` are available.
 2. Prompt for, validate, and display a redacted summary of:
+   - Proxmox target node, when running in a cluster
    - LXC VM ID, with the next available ID as the default
    - LXC hostname
-   - Debian 13 template/storage selection
-   - Root-disk storage and size
+   - Debian 13 template storage and template selection
+   - Root-disk storage, filesystem, and size
+   - Optional dedicated application-data mount-point storage, size, and backup flag
    - CPU cores and memory
+   - Swap size
    - Network bridge
+   - Optional VLAN tag
+   - Whether the Proxmox network firewall is enabled for the LXC
    - DHCP or static IP configuration, including gateway and DNS when static
+   - DNS search domain
+   - Whether the LXC starts automatically when the Proxmox node boots
+   - Startup order and delay, when automatic startup is enabled
+   - Optional Proxmox resource pool, tags, and description
    - GitHub repository HTTPS or SSH URL
    - Public/private repository authentication mode; for a private repository, a read-only deploy key or fine-grained read-only token
    - Git branch to deploy, defaulting to `main`
@@ -406,7 +415,7 @@ The setup script must:
    - Tunnel name
    - Complete public deployment URL, such as `https://reactdeploy.example.com`
 3. Ask for final confirmation before creating any Proxmox or Cloudflare resources.
-4. Verify that the requested VM ID and LXC hostname are unused, the selected storage is available, and the public deployment URL is valid.
+4. Verify that the requested VM ID and LXC hostname are unused, the selected storages support the required content types, the bridge and optional VLAN are valid on the target node, the selected static address is not obviously in use, and the public deployment URL is valid.
 5. Refresh the Proxmox appliance catalog, find the Debian 13 standard template, and download it to the selected template storage when it is not already present.
 6. Create and start the unprivileged LXC using explicit `pct` arguments.
 7. Wait for networking, then install OS packages, PostgreSQL, Git, the supported Node.js runtime, the Python/runtime dependencies, Nginx, and `cloudflared`.
@@ -419,6 +428,29 @@ The setup script must:
 14. Print the final URL, LXC ID/IP, service status commands, update command, and configuration/backup locations.
 
 If setup fails after creating the LXC, print the exact failed stage and recovery instructions. Do not automatically destroy the LXC or Cloudflare resources, because doing so could remove evidence needed for diagnosis or delete resources the user wants to keep.
+
+### Proxmox setup experience
+
+Before prompting, the installer should query Proxmox and present detected choices instead of requiring users to type internal IDs:
+
+- Available cluster nodes
+- Next unused VM ID
+- Storages that support container templates
+- Storages that support container root directories or volumes
+- Existing Debian 13 templates
+- Network bridges on the selected node
+- Resource pools
+
+Offer a **recommended defaults** option and an **advanced configuration** option. Recommended defaults should be 2 CPU cores, 4 GB RAM, 1 GB swap, automatic startup enabled, Proxmox firewall enabled, DHCP networking, and a root disk large enough for the application plus temporary builds. The setup summary must estimate required disk space and warn when the chosen storage lacks reasonable free-space headroom.
+
+The following are fixed safety choices and are not presented as convenience switches:
+
+- The LXC is unprivileged.
+- Nesting is disabled unless a future documented feature requires it.
+- Privileged device passthrough is disabled.
+- The database and application data live on persistent storage included in backups.
+
+When a dedicated application-data mount point is selected, mount it at `/var/lib/reactdeploy` and ensure its Proxmox backup flag is enabled by default. The generated settings should be written to a root-readable installation record so an administrator can reproduce the container without storing passwords, API tokens, tunnel tokens, or private Git credentials in that record.
 
 ### Initial administrator creation
 
@@ -616,6 +648,8 @@ For stronger supply-chain control, a later enhancement can require signed commit
 - Services recover after an LXC restart.
 - Database and artifacts can be restored from a documented backup.
 - Running the setup script on Proxmox creates an unprivileged Debian 13 LXC, installs the application, creates its first administrator, provisions the Cloudflare Tunnel/DNS route, and verifies the public URL.
+- Before creating the LXC, setup displays detected Proxmox nodes, compatible storages, templates, bridges, pools, and the next available VM ID, then asks the operator to confirm the selected settings.
+- Setup supports both recommended defaults and advanced storage, resource, network, firewall, and startup settings.
 - The setup script refuses conflicting VM IDs, hostnames, and DNS records unless the operator explicitly resolves or approves them.
 - `update-reactdeploy --check` reports whether the configured GitHub branch has a newer commit without changing the deployment.
 - Running `update-reactdeploy` stages and validates the latest GitHub commit before switching the live application.
@@ -636,6 +670,7 @@ For stronger supply-chain control, a later enhancement can require signed commit
 - Vite and prebuilt static output are the recommended official first-release targets. Create React App receives compatibility support; Next.js static export can follow later.
 - The project source is stored in GitHub.
 - A Proxmox-host setup script creates and provisions the unprivileged Debian 13 LXC.
+- The setup script interactively collects Proxmox node, storage, disk, CPU, memory, swap, bridge, VLAN, firewall, IP/DNS, startup, pool, tag, and backup settings.
 - Setup prompts securely for the first user and creates that user as an administrator.
 - A root-run update script fetches and deploys the latest configured GitHub branch using staged, health-checked releases.
 - Cloudflare manages public DNS and edge TLS, and the application is published through Cloudflare Tunnel.
