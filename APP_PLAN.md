@@ -402,9 +402,9 @@ The setup script must:
    - Cloudflare zone ID
    - A narrowly scoped Cloudflare API token, entered silently
    - Tunnel name
-   - Public application hostname, such as `reactdeploy.example.com`
+   - Complete public deployment URL, such as `https://reactdeploy.example.com`
 3. Ask for final confirmation before creating any Proxmox or Cloudflare resources.
-4. Verify that the requested VM ID and hostname are unused, the selected storage is available, and the public hostname is valid.
+4. Verify that the requested VM ID and LXC hostname are unused, the selected storage is available, and the public deployment URL is valid.
 5. Refresh the Proxmox appliance catalog, find the Debian 13 standard template, and download it to the selected template storage when it is not already present.
 6. Create and start the unprivileged LXC using explicit `pct` arguments.
 7. Wait for networking, then install OS packages, PostgreSQL, Git, the supported Node.js runtime, the Python/runtime dependencies, Nginx, and `cloudflared`.
@@ -412,7 +412,7 @@ The setup script must:
 9. Create the database, restricted service users, persistent directories, configuration, and hardened systemd services.
 10. Run database migrations and build the management frontend.
 11. Create the first application user as an administrator.
-12. Configure the Cloudflare Tunnel, its public hostname route, and the proxied DNS record.
+12. Derive the public hostname from the deployment URL and configure the Cloudflare Tunnel, hostname route, and proxied DNS record.
 13. Start the services and verify the API, dashboard, a static test route, and Cloudflare tunnel health.
 14. Print the final URL, LXC ID/IP, service status commands, update command, and configuration/backup locations.
 
@@ -435,14 +435,16 @@ The installer should create a remotely managed tunnel through the Cloudflare API
 - Account-level Cloudflare Tunnel/Connector write access
 - Zone-level DNS write access
 
-The installer uses the token to create the tunnel, set an ingress rule from the selected public hostname to the LXC-local reverse proxy, and create a proxied CNAME pointing to `<tunnel-id>.cfargotunnel.com`. The ingress configuration must end with a catch-all `http_status:404` rule.
+The installer derives the hostname from the deployment URL, uses the token to create the tunnel, sets an ingress rule from that hostname to the LXC-local reverse proxy, and creates a proxied CNAME pointing to `<tunnel-id>.cfargotunnel.com`. The ingress configuration must end with a catch-all `http_status:404` rule.
+
+The deployment URL must use `https`, contain a hostname within the selected Cloudflare zone, and contain no username, password, query, fragment, or non-root path. Normalize it without a trailing slash and save it as the application's canonical external URL for redirects, secure-cookie settings, generated project links, and webhook callback URLs.
 
 Only the tunnel-specific run token should remain on the LXC. Store it in a root-owned, mode `0600` credential file or systemd credential. Remove the broader Cloudflare API token from temporary files and process memory as soon as provisioning finishes. A remotely managed tunnel requires only its tunnel token to run; rotating that token must be documented.
 
 The setup script must verify:
 
 - The domain is already active in Cloudflare and Cloudflare is authoritative for its DNS.
-- The hostname is unused or the user has explicitly approved replacing its existing DNS record.
+- The hostname derived from the deployment URL is unused or the user has explicitly approved replacing its existing DNS record.
 - The LXC can make outbound connections to Cloudflare, including the required tunnel traffic.
 - `cloudflared` is installed from a trusted Cloudflare package source.
 - The tunnel service is healthy and the public HTTPS URL returns the application.
@@ -634,13 +636,13 @@ For stronger supply-chain control, a later enhancement can require signed commit
 - Setup prompts securely for the first user and creates that user as an administrator.
 - A root-run update script fetches and deploys the latest configured GitHub branch using staged, health-checked releases.
 - Cloudflare manages public DNS and edge TLS, and the application is published through Cloudflare Tunnel.
-- Setup prompts for the Cloudflare account ID, zone ID, scoped API token, tunnel name, and public hostname.
+- Setup prompts for the Cloudflare account ID, zone ID, scoped API token, tunnel name, and complete public deployment URL.
 
 ### Still to determine during provisioning
 
 1. What is the GitHub repository URL, and is it public or private?
 2. Which branch should the platform update script track?
-3. Which Cloudflare-managed public hostname should be used?
+3. Which complete Cloudflare-managed deployment URL should be used?
 4. Where will Proxmox backups and application-level backups be stored?
 5. Should hosted preview sites be public through the tunnel, protected by Cloudflare Access, or protected by the application? The management UI always requires its own login.
 6. Which Proxmox template storage, root-disk storage, network bridge, and IP settings should be the installer defaults?
