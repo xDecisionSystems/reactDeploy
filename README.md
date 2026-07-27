@@ -29,6 +29,24 @@ The domain must already use Cloudflare authoritative DNS. Create a narrowly scop
 
 The installer asks for the Cloudflare account ID, zone ID, API token, tunnel name, and complete HTTPS deployment URL. The broad API token is discarded after setup; only the tunnel-specific run token remains in a protected systemd credential.
 
+### Create the LXC through a restricted deployment account
+
+The initial setup can be started by the `deploy-agent` SSH account without granting it arbitrary `pct` or root-shell access. First, from a trusted checkout on the Proxmox host, run once as `root`:
+
+```bash
+scripts/install-proxmox-agent-control.sh --user deploy-agent --vmid 120
+```
+
+This installs a root-owned copy of the interactive LXC installer, a strictly allowlisted `/usr/local/sbin/manage-reactdeploy` wrapper, its VMID configuration, and the command-specific sudo policy. Review the scripts before running this privileged installation.
+
+On the programming-agent workstation, copy `.env.proxmox.example` to the ignored `.env.proxmox`, enter the Proxmox host, SSH key, and VMID, then start the installer:
+
+```bash
+scripts/proxmox-reactdeploy.sh create
+```
+
+Creation remains interactive because it collects Proxmox storage/network choices, the first administrator password, and scoped Cloudflare information. After installation, the same command supports `status`, `check`, `update`, and `health`. The management wrapper never accepts an arbitrary VMID or command.
+
 ## Features
 
 - Argon2id administrator login, server-side sessions, and CSRF protection
@@ -110,7 +128,7 @@ SQLite is used by the example development configuration. The Proxmox installer c
 .venv/bin/pytest backend/tests
 npm --prefix frontend run lint
 npm --prefix frontend run build
-bash -n scripts/setup-proxmox-lxc.sh scripts/update-reactdeploy.sh scripts/redeploy-reactdeploy.sh
+bash -n scripts/*.sh
 ```
 
 ## Repository layout
@@ -120,7 +138,7 @@ backend/                 FastAPI API, worker, models, and migrations
 frontend/                React/TypeScript management console
 deploy/nginx/            Local reverse-proxy configuration
 deploy/systemd/          Hardened API, worker, and tunnel services
-scripts/                 Proxmox installer, updater, and clean redeployer
+scripts/                 Proxmox installer, restricted agent control, updater, and redeployer
 APP_PLAN.md              Product and implementation plan
 ```
 

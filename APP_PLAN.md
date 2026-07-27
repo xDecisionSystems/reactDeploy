@@ -365,7 +365,7 @@ Secrets should be encrypted at rest using a key stored outside the database. Nev
 
 ## 11. Proxmox LXC deployment plan
 
-The repository must contain three root-run operational scripts:
+The repository must contain three primary root-run operational scripts:
 
 ```text
 scripts/setup-proxmox-lxc.sh
@@ -374,6 +374,8 @@ scripts/redeploy-reactdeploy.sh
 ```
 
 `setup-proxmox-lxc.sh` runs on the Proxmox host and creates a new LXC. `update-reactdeploy.sh` is installed inside the LXC at `/usr/local/sbin/update-reactdeploy` and deploys application updates from GitHub. `redeploy-reactdeploy.sh` is installed as `/usr/local/sbin/redeploy-reactdeploy` and rebuilds the installed platform and its supporting services from scratch inside the existing LXC.
+
+For programming-agent access, the repository also contains a root-installed, allowlisted Proxmox controller and an agent-side SSH client. The controller locks creation and management to the configured VMID and fixed operations; it never accepts an arbitrary `pct` command. Its one-time installer places root-owned copies on the Proxmox host and grants the `deploy-agent` Linux account passwordless sudo access only to `/usr/local/sbin/manage-reactdeploy`. LXC creation remains interactive so infrastructure choices, the administrator password, and Cloudflare credentials are not committed to the repository.
 
 None of these scripts should contain environment-specific secrets, a hard-coded GitHub repository URL, or a hard-coded password. Shell scripts should use strict error handling, validate every value, quote variables, log high-level actions without logging secrets, and stop immediately when a required step fails.
 

@@ -102,7 +102,17 @@ STAGE="collecting Proxmox settings"
 TARGET_NODE="$(prompt "Proxmox target node" "${LOCAL_NODE}")"
 [[ "${TARGET_NODE}" == "${LOCAL_NODE}" ]] ||
   die "Run the installer on target node ${TARGET_NODE}; remote-node provisioning is not implicit"
-VMID="$(prompt "LXC VM ID" "${NEXT_VMID}")"
+if [[ -n "${REACTDEPLOY_LOCKED_VMID:-}" ]]; then
+  [[ "${REACTDEPLOY_LOCKED_VMID}" =~ ^[1-9][0-9]{2,8}$ ]] ||
+    die "REACTDEPLOY_LOCKED_VMID must be a valid LXC VM ID"
+  VMID="${REACTDEPLOY_LOCKED_VMID}"
+  printf 'LXC VM ID: %s (locked by the Proxmox control wrapper)\n' "${VMID}"
+else
+  VMID_DEFAULT="${REACTDEPLOY_DEFAULT_VMID:-${NEXT_VMID}}"
+  [[ "${VMID_DEFAULT}" =~ ^[1-9][0-9]{2,8}$ ]] ||
+    die "REACTDEPLOY_DEFAULT_VMID must be a valid LXC VM ID"
+  VMID="$(prompt "LXC VM ID" "${VMID_DEFAULT}")"
+fi
 [[ "${VMID}" =~ ^[1-9][0-9]{2,8}$ ]] || die "Invalid VM ID"
 ! pct status "${VMID}" >/dev/null 2>&1 || die "VM ID ${VMID} already exists"
 LXC_HOSTNAME="$(prompt "LXC hostname" "reactdeploy")"
