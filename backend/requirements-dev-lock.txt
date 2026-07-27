@@ -1,0 +1,14 @@
+# Pinned dev/test dependencies, layered on top of requirements-lock.txt.
+# Regenerate with:
+#   pip install '.[dev]'  &&  pip freeze --local | grep -v '^reactdeploy'
+# Keep in sync with pyproject.toml [project.optional-dependencies].dev.
+-r requirements-lock.txt
+coverage==7.15.2
+httpx==0.28.1
+iniconfig==2.3.0
+packaging==26.2
+pluggy==1.6.0
+Pygments==2.20.0
+pytest==8.4.2
+pytest-cov==6.3.0
+ruff==0.16.0

@@ -140,9 +140,15 @@ else
   log "Preparing Python environment"
   runuser -u reactdeploy -- python3 -m venv "${staging_dir}/.venv"
   runuser -u reactdeploy -- "${staging_dir}/.venv/bin/pip" install --disable-pip-version-check \
-    "${staging_dir}/backend"
+    -r "${staging_dir}/backend/requirements-lock.txt" "${staging_dir}/backend"
   runuser -u reactdeploy -- "${staging_dir}/.venv/bin/python" -m compileall -q \
     "${staging_dir}/backend/reactdeploy"
+
+  log "Running backend test suite"
+  runuser -u reactdeploy -- "${staging_dir}/.venv/bin/pip" install --disable-pip-version-check \
+    -r "${staging_dir}/backend/requirements-dev-lock.txt" "${staging_dir}/backend[dev]"
+  (cd "${staging_dir}/backend" && runuser -u reactdeploy -- "${staging_dir}/.venv/bin/pytest") ||
+    die "Backend test suite failed on release ${TARGET_COMMIT}; release not staged"
 
   log "Building management frontend"
   runuser -u reactdeploy -- npm --prefix "${staging_dir}/frontend" ci
@@ -152,32 +158,75 @@ else
 fi
 
 backup_file="${BACKUP_DIR}/${timestamp}.sql.gz"
+db_backed_up=false
 if systemctl is-active --quiet postgresql && command -v pg_dump >/dev/null; then
   log "Backing up PostgreSQL"
   runuser -u postgres -- pg_dump reactdeploy | gzip -9 > "${backup_file}"
   chmod 0640 "${backup_file}"
+  db_backed_up=true
 fi
 
-log "Initializing database schema"
-runuser -u reactdeploy -- "${release_dir}/.venv/bin/reactdeploy" init-db
+services_exist=false
+if systemctl cat reactdeploy-api.service >/dev/null 2>&1; then
+  services_exist=true
+fi
 
-ln -sfn "${release_dir}" "${CURRENT_LINK}.new"
-mv -Tf "${CURRENT_LINK}.new" "${CURRENT_LINK}"
+migrated=false
+restore_database() {
+  if [[ "${db_backed_up}" == true && -s "${backup_file}" ]]; then
+    log "Restoring PostgreSQL from pre-update backup"
+    if runuser -u postgres -- dropdb --if-exists --force reactdeploy &&
+      runuser -u postgres -- createdb --owner=reactdeploy reactdeploy &&
+      gzip -dc "${backup_file}" |
+        runuser -u postgres -- psql --set=ON_ERROR_STOP=1 --quiet reactdeploy; then
+      log "Database restored from ${backup_file}"
+    else
+      log "WARNING: automatic database restore failed; restore manually from ${backup_file}"
+    fi
+  fi
+}
 
 rollback_application() {
+  if [[ "${migrated}" == true ]]; then
+    restore_database
+  fi
   if [[ -n "${previous_target}" && -d "${previous_target}" ]]; then
     log "Restoring previous application release"
     ln -sfn "${previous_target}" "${CURRENT_LINK}.rollback"
     mv -Tf "${CURRENT_LINK}.rollback" "${CURRENT_LINK}"
+  fi
+  if [[ "${services_exist}" == true ]]; then
     systemctl restart reactdeploy-api.service reactdeploy-worker.service || true
   fi
 }
 
-if systemctl cat reactdeploy-api.service >/dev/null 2>&1; then
-  log "Restarting ReactDeploy services"
+# Stop serving traffic before migrating so the old release's code never runs
+# against the new schema. This is the "brief maintenance state" required
+# before a forward migration; there is no separate maintenance-mode flag.
+if [[ "${services_exist}" == true ]]; then
+  log "Stopping ReactDeploy services for maintenance"
+  systemctl stop reactdeploy-api.service reactdeploy-worker.service || true
+fi
+
+log "Initializing database schema"
+if ! runuser -u reactdeploy -- "${release_dir}/.venv/bin/reactdeploy" init-db; then
+  migrated=false
+  restore_database
+  if [[ "${services_exist}" == true ]]; then
+    systemctl restart reactdeploy-api.service reactdeploy-worker.service || true
+  fi
+  die "Database migration failed; prior database restored where possible"
+fi
+migrated=true
+
+ln -sfn "${release_dir}" "${CURRENT_LINK}.new"
+mv -Tf "${CURRENT_LINK}.new" "${CURRENT_LINK}"
+
+if [[ "${services_exist}" == true ]]; then
+  log "Starting ReactDeploy services"
   if ! systemctl restart reactdeploy-api.service reactdeploy-worker.service; then
     rollback_application
-    die "Service restart failed"
+    die "Service restart failed; prior release and database restored where possible"
   fi
   health_ok=false
   for _ in {1..20}; do
@@ -189,7 +238,7 @@ if systemctl cat reactdeploy-api.service >/dev/null 2>&1; then
   done
   if [[ "${health_ok}" != true ]]; then
     rollback_application
-    die "Local health check failed; application release restored. Database backup: ${backup_file}"
+    die "Local health check failed; prior release and database restored where possible"
   fi
 fi
 

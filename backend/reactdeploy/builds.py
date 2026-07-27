@@ -466,16 +466,22 @@ def process_job(job_id: str, settings: Settings | None = None) -> None:
                     f"{combined_bytes} bytes of {project.quota_bytes}"
                 )
             shutil.copytree(artifact, staging)
+
+            # Promote before the live check because the preview route only ever serves
+            # `current`, so there is no way to fetch the staged copy through the real
+            # base-path prefix without swapping it in first. The window this opens is
+            # closed immediately: status is NOT committed as "active" until the live
+            # check below passes, and any failure rolls the swap back right away.
             if current.exists():
                 current.rename(previous)
             staging.rename(current)
             promoted = True
+
+            _verify_live_route(settings, project, references)
+
             project.current_artifact_bytes = artifact_bytes
             project.current_job_id = job.id
             project.status = "active"
-            db.commit()
-
-            _verify_live_route(settings, project, references)
             shutil.rmtree(previous, ignore_errors=True)
             job.status = "succeeded"
             job.artifact_bytes = artifact_bytes

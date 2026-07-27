@@ -53,7 +53,7 @@ Inside the LXC, run:
 sudo update-reactdeploy
 ```
 
-The updater fetches the newest `main` commit by default, builds it in a new release directory, backs up PostgreSQL, runs migrations, switches the live symlink, restarts services, and health-checks the result.
+The updater fetches the newest `main` commit by default, builds it in a new release directory, and runs the backend test suite against it. It then backs up PostgreSQL, briefly stops the ReactDeploy services, runs migrations, switches the live symlink, restarts services, and health-checks the result. Any failure after the backup — a failed migration, service restart, or health check — restores the prior release and, where possible, restores PostgreSQL from the pre-update backup.
 
 Useful modes:
 

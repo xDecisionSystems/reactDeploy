@@ -265,11 +265,12 @@ function CreateDialog({ onClose, onCreated }: CreateDialogProps) {
 
 type DetailProps = {
   project: Project;
+  isAdmin: boolean;
   onClose: () => void;
   onChanged: () => void;
 };
 
-function ProjectDetail({ project, onClose, onChanged }: DetailProps) {
+function ProjectDetail({ project, isAdmin, onClose, onChanged }: DetailProps) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [logs, setLogs] = useState("");
@@ -277,6 +278,8 @@ function ProjectDetail({ project, onClose, onChanged }: DetailProps) {
   const [error, setError] = useState("");
   const [confirmName, setConfirmName] = useState("");
   const [showDelete, setShowDelete] = useState(false);
+  const [editingQuota, setEditingQuota] = useState(false);
+  const [quotaInput, setQuotaInput] = useState(() => String(Math.round(project.quota_bytes / (1024 * 1024))));
   const updateInput = useRef<HTMLInputElement>(null);
 
   const loadJobs = useCallback(async () => {
@@ -325,6 +328,16 @@ function ProjectDetail({ project, onClose, onChanged }: DetailProps) {
     await act("update", () => api.updateUpload(project.id, form));
   }
 
+  async function saveQuota() {
+    const megabytes = Number(quotaInput);
+    if (!Number.isFinite(megabytes) || megabytes <= 0) {
+      setError("Quota must be a positive number of megabytes");
+      return;
+    }
+    await act("quota", () => api.patchProject(project.id, { quota_bytes: Math.round(megabytes * 1024 * 1024) }));
+    setEditingQuota(false);
+  }
+
   return (
     <div className="dialog-backdrop detail-backdrop">
       <section className="detail-panel" role="dialog" aria-modal="true">
@@ -369,7 +382,39 @@ function ProjectDetail({ project, onClose, onChanged }: DetailProps) {
           <div><span>Status</span><strong className={`status-text ${project.status}`}>{statusLabel[project.status]}</strong></div>
           <div><span>Source</span><strong>{project.source_type === "git" ? "Git repository" : project.source_type === "upload-prebuilt" ? "Prebuilt" : "Source upload"}</strong></div>
           <div><span>Artifact</span><strong>{bytes(project.current_artifact_bytes)}</strong></div>
-          <div><span>Quota</span><strong>{bytes(project.quota_bytes)}</strong></div>
+          <div>
+            <span>Quota</span>
+            {editingQuota ? (
+              <div className="quota-edit">
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={quotaInput}
+                  onChange={(event) => setQuotaInput(event.target.value)}
+                  disabled={busy === "quota"}
+                />
+                <span className="muted">MB</span>
+                <button className="icon-button" title="Save quota" disabled={busy === "quota"}
+                  onClick={() => void saveQuota()}><Check size={16} /></button>
+                <button className="icon-button" title="Cancel"
+                  onClick={() => {
+                    setEditingQuota(false);
+                    setQuotaInput(String(Math.round(project.quota_bytes / (1024 * 1024))));
+                  }}><X size={16} /></button>
+              </div>
+            ) : (
+              <strong>
+                {bytes(project.quota_bytes)}
+                {isAdmin && (
+                  <button className="icon-button quota-edit-trigger" title="Edit quota"
+                    onClick={() => setEditingQuota(true)}>
+                    <MoreHorizontal size={14} />
+                  </button>
+                )}
+              </strong>
+            )}
+          </div>
         </div>
         {project.source_type === "git" && (
           <>
@@ -557,7 +602,14 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
       </main>
       {createOpen && <CreateDialog onClose={() => setCreateOpen(false)}
         onCreated={(project) => { setCreateOpen(false); setSelected(project); void load(); }} />}
-      {selected && <ProjectDetail project={selected} onClose={() => setSelected(null)} onChanged={load} />}
+      {selected && (
+        <ProjectDetail
+          project={selected}
+          isAdmin={session.user.role === "administrator"}
+          onClose={() => setSelected(null)}
+          onChanged={load}
+        />
+      )}
     </div>
   );
 }
